@@ -7,7 +7,7 @@ The package also ships an integration with out-of-process tracers ([bcd](#bcd-ou
 
 ## Installation
 
-```
+```sh
 go get github.com/backtrace-labs/backtrace-go
 ```
 
@@ -326,7 +326,7 @@ Both send to a local server that prints what it receives unless `BACKTRACE_ENDPO
 3. Install the lint and vulnerability tools at the versions CI uses:
 
    ```sh
-   make tools   # golangci-lint v2.15.0 + govulncheck v1.1.4
+   make tools   # golangci-lint v2.16.0 + govulncheck v1.11.0
    ```
 
    You can also run `brew install golangci-lint`, but that installs the latest release, which may report different findings than CI.
@@ -335,7 +335,7 @@ Both send to a local server that prints what it receives unless `BACKTRACE_ENDPO
 
    ```sh
    go mod download
-   make check   # gofmt, vet, race tests, lint, go.mod tidiness — same as CI
+   make check   # gofmt, vet, race tests, lint, go.mod tidiness — the main CI checks
    ```
 
 ### Make targets

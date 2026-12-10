@@ -1,8 +1,8 @@
 .PHONY: help tools build test race vet fmt fmt-check lint vuln tidy check cover cross clean
 
-# Tool versions — keep in sync with .github/workflows/tests.yml.
-GOLANGCI_LINT_VERSION ?= v2.15.0
-GOVULNCHECK_VERSION   ?= v1.1.4
+# Tool versions — keep in sync with .github/workflows/tests.yml and README.md.
+GOLANGCI_LINT_VERSION ?= v2.16.0
+GOVULNCHECK_VERSION   ?= v1.11.0
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-12s %s\n", $$1, $$2}'
