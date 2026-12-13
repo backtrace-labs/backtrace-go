@@ -49,9 +49,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Support policy: the two most recent Go releases (go.mod
-        # declares the minimum).
-        # The go.mod minimum (1.25.x) stays in the matrix.
+        # Test the two most recent Go releases (1.26.x, 1.27.x) plus the
+        # minimum declared in go.mod (1.25.x), so the floor keeps building.
         go-version: ['1.25.x', '1.26.x', '1.27.x']
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
