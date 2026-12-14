@@ -204,6 +204,20 @@ func (r *breadcrumbRing) snapshot() []Breadcrumb {
 	return out
 }
 
+// clear removes every stored breadcrumb. IDs are not reset: the sequence is
+// shared by all rings and orders the breadcrumbs merged into a report.
+func (r *breadcrumbRing) clear() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// Zero the slots, not only the counters, so the removed breadcrumbs
+	// and their attribute maps can be garbage collected.
+	clear(r.buf)
+	r.head, r.size = 0, 0
+}
+
 func mergeBreadcrumbs(client []Breadcrumb, scopes []*Scope, limit int) []Breadcrumb {
 	if limit <= 0 {
 		return nil

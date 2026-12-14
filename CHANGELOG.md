@@ -45,6 +45,7 @@ The 1.0.x API compiles unchanged, but some defaults and report contents are diff
 - `error.message` is capped at 1024 bytes. A longer message is sent in full in the `Message` annotation.
 - A report over 8 MiB (`Config.MaxReportBytes`) is trimmed and gets a `backtrace.truncated` attribute. A report that still does not fit is dropped.
 - `AddBreadcrumb` keeps the last 64 breadcrumbs (`Config.MaxBreadcrumbs`). They are sent as a JSON attachment named `bt-breadcrumbs-0`, the file the Backtrace breadcrumb view reads.
+- `Client.ClearBreadcrumbs`, `Scope.ClearBreadcrumbs` and `bt.ClearBreadcrumbs` remove recorded breadcrumbs. Reports already captured keep theirs, and breadcrumb IDs keep increasing.
 - `Config.AttachmentPaths`, `ReportData.Attachments` and `Scope.AddAttachment` send files as attachments of a report. The defaults allow 16 attachments, 10 MiB per file and 25 MiB per report. The breadcrumb file counts toward these limits and is added last. FIFOs and other non-regular files are skipped.
 - More default attributes: `go.version`, `cpu.count`, `process.age`, the goroutine count, heap and GC statistics, and `application.version` and `vcs.*` from the Go build info. Reports add a `Dependencies` annotation with the module dependencies of the build.
 - The attributes read from `/proc` on Linux, such as `system.memory.*` and `vm.*`, are numbers. 1.0.x sent them as strings.

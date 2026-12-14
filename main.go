@@ -407,6 +407,14 @@ func AddBreadcrumb(b Breadcrumb) {
 	}
 }
 
+// ClearBreadcrumbs removes the breadcrumbs of the default client (see
+// DefaultClient and Client.ClearBreadcrumbs).
+func ClearBreadcrumbs() {
+	if c := DefaultClient(); c != nil {
+		c.ClearBreadcrumbs()
+	}
+}
+
 // Flush blocks until reports queued at the time of the call are processed
 // or timeout elapses, reporting whether the drain completed. The reporter
 // stays fully usable afterwards. Flushing proves local processing and send

@@ -254,11 +254,38 @@ func TestUnwrapErrorChainTypes(t *testing.T) {
 func TestBreadcrumbRingDisabled(t *testing.T) {
 	var r *breadcrumbRing // negative MaxBreadcrumbs => nil ring
 	r.add(Breadcrumb{Message: "ignored"})
+	r.clear()
 	if got := r.snapshot(); got != nil {
 		t.Errorf("nil ring returned crumbs: %v", got)
 	}
 	if newBreadcrumbRing(-1) != nil {
 		t.Error("negative capacity should produce nil ring")
+	}
+}
+
+func TestBreadcrumbRingClear(t *testing.T) {
+	r := newBreadcrumbRing(3)
+	for i := 0; i < 5; i++ { // wrap around, so head is not at 0
+		r.add(Breadcrumb{Message: "old", Attributes: map[string]any{"k": "v"}})
+	}
+	lastOld := r.snapshot()[2].ID
+	r.clear()
+	if got := r.snapshot(); got != nil {
+		t.Fatalf("snapshot after clear = %v, want none", got)
+	}
+	for i, b := range r.buf {
+		if b.Message != "" || b.Attributes != nil {
+			t.Errorf("slot %d still holds %+v after clear", i, b)
+		}
+	}
+	r.add(Breadcrumb{Message: "new 0"})
+	r.add(Breadcrumb{Message: "new 1"})
+	got := r.snapshot()
+	if len(got) != 2 || got[0].Message != "new 0" || got[1].Message != "new 1" {
+		t.Fatalf("snapshot after clear and add = %+v", got)
+	}
+	if got[0].ID <= lastOld {
+		t.Errorf("id after clear = %d, want above %d: ids must not reset", got[0].ID, lastOld)
 	}
 }
 
