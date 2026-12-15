@@ -1001,6 +1001,7 @@ func TestNilClientIsSafe(t *testing.T) {
 	c.SetAttribute("k", "v")
 	c.SetAttributes(map[string]interface{}{"k": "v"})
 	c.AddBreadcrumb(Breadcrumb{Message: "ignored"})
+	c.ClearBreadcrumbs()
 	if got := c.DroppedReports(); got != 0 {
 		t.Errorf("DroppedReports on nil = %d", got)
 	}

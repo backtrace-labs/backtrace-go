@@ -302,6 +302,7 @@ func TestNilScopeAndContextAreSafe(t *testing.T) {
 	s.SetAttribute("k", "v")
 	s.SetAttributes(map[string]any{"k": "v"})
 	s.AddBreadcrumb(Breadcrumb{Message: "ignored"})
+	s.ClearBreadcrumbs()
 	s.AddAttachment("/etc/hosts")
 
 	var nilCtx context.Context
@@ -431,6 +432,7 @@ func TestNegativeMaxBreadcrumbsDisablesScopeBreadcrumbs(t *testing.T) {
 	ctx := WithScope(context.Background())
 	c.AddBreadcrumb(Breadcrumb{Message: "client"})
 	ScopeFromContext(ctx).AddBreadcrumb(Breadcrumb{Message: "scope"})
+	c.ClearBreadcrumbs() // the client ring is nil: must do nothing
 	c.ReportContext(ctx, "no breadcrumbs", nil)
 	attrs := attrsOf(t, flushOne(t, c, rs))
 	if _, ok := rs.lastAttachments()["attachment_bt-breadcrumbs-0"]; ok {
@@ -768,5 +770,140 @@ func TestSetDefaultClientWithoutOptions(t *testing.T) {
 		panic("unconfigured again")
 	}); got != "unconfigured again" {
 		t.Errorf("unconfigured ReportAndRecoverPanic recovered %#v", got)
+	}
+}
+
+func TestClearBreadcrumbs(t *testing.T) {
+	c, rs := newTestClient(t, nil)
+	outer := WithScope(context.Background())
+	inner := WithScope(outer)
+	c.AddBreadcrumb(Breadcrumb{Message: "client"})
+	ScopeFromContext(outer).AddBreadcrumb(Breadcrumb{Message: "outer"})
+	ScopeFromContext(inner).AddBreadcrumb(Breadcrumb{Message: "inner"})
+	c.ReportContext(inner, "nothing cleared", nil)
+
+	c.ClearBreadcrumbs()
+	c.ReportContext(inner, "client cleared", nil)
+	ScopeFromContext(inner).ClearBreadcrumbs()
+	c.ReportContext(inner, "inner cleared", nil)
+	ScopeFromContext(outer).ClearBreadcrumbs()
+	c.ReportContext(inner, "all cleared", nil)
+
+	c.AddBreadcrumb(Breadcrumb{Message: "after"})
+	c.ReportContext(inner, "added after clear", nil)
+	if !c.Flush(5 * time.Second) {
+		t.Fatal("Flush timed out")
+	}
+
+	for _, tc := range []struct {
+		msg  string
+		want []string
+	}{
+		{"nothing cleared", []string{"client", "outer", "inner"}},
+		{"client cleared", []string{"outer", "inner"}},
+		{"inner cleared", []string{"outer"}},
+		{"all cleared", nil},
+		{"added after clear", []string{"after"}},
+	} {
+		_, atts := payloadFor(t, rs, tc.msg)
+		if got := crumbMessages(breadcrumbsOf(t, atts)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: breadcrumbs = %q, want %q", tc.msg, got, tc.want)
+		}
+	}
+
+	p, atts := payloadFor(t, rs, "all cleared")
+	if _, ok := atts["attachment_bt-breadcrumbs-0"]; ok {
+		t.Error("breadcrumb part sent after every breadcrumb was cleared")
+	}
+	if id, ok := attrsOf(t, p)["breadcrumbs.lastId"]; ok {
+		t.Errorf("breadcrumbs.lastId = %v after every breadcrumb was cleared", id)
+	}
+
+	_, before := payloadFor(t, rs, "nothing cleared")
+	_, after := payloadFor(t, rs, "added after clear")
+	var highest float64
+	for _, b := range breadcrumbsOf(t, before) {
+		highest = max(highest, b["id"].(float64))
+	}
+	if id := breadcrumbsOf(t, after)[0]["id"].(float64); id <= highest {
+		t.Errorf("id after clear = %v, want above %v: ids must not reset", id, highest)
+	}
+}
+
+func TestClearBreadcrumbsKeepsCapturedReports(t *testing.T) {
+	c, rs := newTestClient(t, nil)
+	release := holdMessages(t, rs, "hold")
+	c.ReportMessage("hold", nil)
+	entered(t, rs)
+
+	ctx := WithScope(context.Background())
+	c.AddBreadcrumb(Breadcrumb{Message: "client"})
+	ScopeFromContext(ctx).AddBreadcrumb(Breadcrumb{Message: "scope"})
+	c.ReportContext(ctx, "queued", nil)
+	c.ClearBreadcrumbs()
+	ScopeFromContext(ctx).ClearBreadcrumbs()
+
+	release["hold"]()
+	if !c.Flush(5 * time.Second) {
+		t.Fatal("Flush timed out")
+	}
+	_, atts := payloadFor(t, rs, "queued")
+	if got := crumbMessages(breadcrumbsOf(t, atts)); !slices.Equal(got, []string{"client", "scope"}) {
+		t.Errorf("breadcrumbs = %q, want the ones recorded before capture", got)
+	}
+}
+
+func TestClearBreadcrumbsOnEmptyScope(t *testing.T) {
+	// A scope that never recorded a breadcrumb has no ring yet.
+	ScopeFromContext(WithScope(context.Background())).ClearBreadcrumbs()
+}
+
+func TestClearBreadcrumbsConcurrent(t *testing.T) {
+	c, rs := newTestClient(t, func(cfg *Config) { cfg.QueueSize = 256 })
+	ctx := WithScope(context.Background())
+	s := ScopeFromContext(ctx)
+	const workers, rounds = 4, 50
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for i := 0; i < rounds; i++ {
+				c.AddBreadcrumb(Breadcrumb{Message: fmt.Sprintf("client %d/%d", w, i)})
+				s.AddBreadcrumb(Breadcrumb{Message: fmt.Sprintf("scope %d/%d", w, i)})
+				if i%10 == 0 {
+					c.ClearBreadcrumbs()
+					s.ClearBreadcrumbs()
+				}
+				if i%25 == 0 {
+					c.ReportContext(ctx, "concurrent", nil)
+				}
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if !c.Flush(10 * time.Second) {
+		t.Fatal("Flush timed out")
+	}
+	if want := workers * rounds / 25; rs.count() != want {
+		t.Errorf("got %d reports, want %d (stats %+v)", rs.count(), want, c.Stats())
+	}
+	if n := c.Stats().Internal; n != 0 {
+		t.Errorf("Internal = %d, want 0", n)
+	}
+}
+
+func TestPackageClearBreadcrumbs(t *testing.T) {
+	c, rs := newTestClient(t, nil)
+	useDefaultClient(t, c)
+	AddBreadcrumb(Breadcrumb{Message: "before"})
+	ClearBreadcrumbs()
+	AddBreadcrumb(Breadcrumb{Message: "after"})
+	Report(errors.New("routed"), nil)
+	if got := crumbMessages(breadcrumbsOf(t, flushAttachments(t, c, rs))); !slices.Equal(got, []string{"after"}) {
+		t.Errorf("breadcrumbs = %q, want only the one added after ClearBreadcrumbs", got)
 	}
 }

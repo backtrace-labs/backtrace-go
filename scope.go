@@ -101,6 +101,20 @@ func (s *Scope) AddBreadcrumb(b Breadcrumb) {
 	r.add(b)
 }
 
+// ClearBreadcrumbs removes the breadcrumbs recorded on this scope. The
+// breadcrumbs of its parent and child scopes and of the client are kept, so
+// a report captured under the scope can still carry breadcrumbs. Reports
+// captured before the call keep theirs.
+func (s *Scope) ClearBreadcrumbs() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	r := s.crumbs
+	s.mu.Unlock()
+	r.clear()
+}
+
 // AddAttachment uploads the file at path with reports captured under the
 // scope or its child scopes. The file comes after the Config.AttachmentPaths
 // files, under the same limits. The file is read when the report is sent and

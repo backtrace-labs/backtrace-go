@@ -411,6 +411,17 @@ func (c *Client) AddBreadcrumb(b Breadcrumb) {
 	c.crumbs.add(b)
 }
 
+// ClearBreadcrumbs removes the breadcrumbs recorded with AddBreadcrumb.
+// Scope breadcrumbs are not affected, and reports captured before the call
+// keep their breadcrumbs. Breadcrumb IDs keep increasing after a clear.
+// Safe for concurrent use.
+func (c *Client) ClearBreadcrumbs() {
+	if c == nil {
+		return
+	}
+	c.crumbs.clear()
+}
+
 // Stats returns an immutable snapshot of the client's report accounting.
 func (c *Client) Stats() ClientStats {
 	if c == nil {

@@ -144,7 +144,10 @@ client.AddBreadcrumb(bt.Breadcrumb{
 	Message: "checkout started",
 	Level:   bt.BreadcrumbInfo,
 })
+client.ClearBreadcrumbs()                     // e.g. between jobs of a long-running worker
 ```
+
+`ClearBreadcrumbs` removes the client's breadcrumbs, and `Scope.ClearBreadcrumbs` those of one scope. Reports already captured keep theirs, and breadcrumb IDs keep increasing.
 
 Values are normalised when you hand them over: the SDK keeps its own detached copy, made of plain JSON-native types, so you can reuse or change your maps and slices as soon as the call returns. Types with their own JSON or text form keep it (`time.Time`, a UUID, `net.IP`), an `error` becomes its message and a struct becomes a map of its exported fields. Field names follow the struct's `json` tags. See [MIGRATION.md](MIGRATION.md#values-are-normalised-when-you-report) for the full table and the size limits.
 
